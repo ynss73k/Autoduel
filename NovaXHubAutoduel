@@ -1,0 +1,314 @@
+-- COMBINED SCRIPT - UNIQUEMENT AUTO DUEL (sans NovaX Features)
+-- Discord: discord.gg/X394pjm58G
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+
+local Player = Players.LocalPlayer
+
+-- Nettoyage GUIs précédentes
+pcall(function()
+    if Player.PlayerGui:FindFirstChild("NovaXHub") then Player.PlayerGui.NovaXHub:Destroy() end
+    if Player.PlayerGui:FindFirstChild("NovaXClean") then Player.PlayerGui.NovaXClean:Destroy() end
+end)
+
+-- Thème
+local COLORS = {
+    Background       = Color3.fromRGB(18, 8, 8),
+    ButtonRed        = Color3.fromRGB(180, 30, 30),
+    ButtonHoverRed   = Color3.fromRGB(220, 50, 50),
+    ButtonActiveRed  = Color3.fromRGB(240, 70, 70),
+    TopBarRed        = Color3.fromRGB(90, 15, 15),
+    TextWhite        = Color3.fromRGB(255, 240, 240),
+    SliderRed        = Color3.fromRGB(255, 80, 80),
+    Accent           = Color3.fromRGB(255, 60, 60),
+}
+
+local DISCORD_TEXT = "discord.gg/X394pjm58G | NovaX"
+
+-- ═══════════════════════════════════════════════════════════════════════
+--                      FENÊTRE : AUTO DUEL
+-- ═══════════════════════════════════════════════════════════════════════
+do
+    local ConfigDuel = { ForwardSpeed = 59, ReturnSpeed = 28 }
+    local SAVE_DUEL = "NovaX_AutoDuel.json"
+
+    local function loadDuel()
+        pcall(function()
+            if isfile and isfile(SAVE_DUEL) then
+                local data = HttpService:JSONDecode(readfile(SAVE_DUEL))
+                ConfigDuel.ForwardSpeed = tonumber(data.ForwardSpeed) or 59
+                ConfigDuel.ReturnSpeed  = tonumber(data.ReturnSpeed) or 28
+            end
+        end)
+    end
+
+    local function saveDuel()
+        pcall(function()
+            if writefile then
+                writefile(SAVE_DUEL, HttpService:JSONEncode(ConfigDuel))
+            end
+        end)
+    end
+
+    loadDuel()
+
+    local POSITION_L1     = Vector3.new(-476.48, -6.28, 92.73)
+    local POSITION_LEND   = Vector3.new(-483.12, -4.95, 94.80)
+    local POSITION_LFINAL = Vector3.new(-473.38, -8.40, 22.34)
+
+    local POSITION_R1     = Vector3.new(-476.16, -6.52, 25.62)
+    local POSITION_REND   = Vector3.new(-483.04, -5.09, 23.14)
+    local POSITION_RFINAL = Vector3.new(-476.17, -7.91, 97.91)
+
+    local AutoLeftEnabled = false
+    local autoLeftPhase = 1
+    local autoLeftConn
+
+    local AutoRightEnabled = false
+    local autoRightPhase = 1
+    local autoRightConn
+
+    local function getHRP() return Player.Character and Player.Character:FindFirstChild("HumanoidRootPart") end
+    local function getHum() return Player.Character and Player.Character:FindFirstChildWhichIsA("Humanoid") end
+
+    local function stopAuto(side)
+        local conn = side == "left" and autoLeftConn or autoRightConn
+        if conn then conn:Disconnect() end
+        if side == "left" then autoLeftConn, autoLeftPhase = nil, 1 else autoRightConn, autoRightPhase = nil, 1 end
+        local hum = getHum() if hum then hum:Move(Vector3.zero, false) end
+    end
+
+    local function startAuto(side)
+        stopAuto(side)
+        if side == "left" then autoLeftPhase = 1 else autoRightPhase = 1 end
+
+        local conn = RunService.Heartbeat:Connect(function()
+            if (side == "left" and not AutoLeftEnabled) or (side == "right" and not AutoRightEnabled) then return end
+            local hrp, hum = getHRP(), getHum()
+            if not hrp or not hum then return end
+
+            local positions = side == "left" and {POSITION_L1, POSITION_LEND, POSITION_L1, POSITION_LFINAL}
+                or {POSITION_R1, POSITION_REND, POSITION_R1, POSITION_RFINAL}
+
+            local speeds = {ConfigDuel.ForwardSpeed, ConfigDuel.ForwardSpeed, ConfigDuel.ReturnSpeed, ConfigDuel.ReturnSpeed}
+            local phase = side == "left" and autoLeftPhase or autoRightPhase
+
+            local target = positions[phase] or positions[1]
+            local speed = speeds[phase] or ConfigDuel.ForwardSpeed
+
+            local diff = Vector3.new(target.X - hrp.Position.X, 0, target.Z - hrp.Position.Z)
+            if diff.Magnitude < 1.2 then
+                if side == "left" then autoLeftPhase += 1 else autoRightPhase += 1 end
+                if (side == "left" and autoLeftPhase > 4) or (side == "right" and autoRightPhase > 4) then
+                    if side == "left" then AutoLeftEnabled = false else AutoRightEnabled = false end
+                    stopAuto(side)
+                end
+                if (side == "left" and autoLeftPhase == 3) or (side == "right" and autoRightPhase == 3) then task.wait(0.15) end
+                return
+            end
+
+            local dir = diff.Unit
+            hum:Move(dir, false)
+            hrp.AssemblyLinearVelocity = Vector3.new(dir.X * speed, hrp.AssemblyLinearVelocity.Y, dir.Z * speed)
+        end)
+
+        if side == "left" then autoLeftConn = conn else autoRightConn = conn end
+    end
+
+    local sgDuel = Instance.new("ScreenGui")
+    sgDuel.Name = "NovaXHub"
+    sgDuel.ResetOnSpawn = false
+    sgDuel.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    sgDuel.Parent = Player:WaitForChild("PlayerGui")
+
+    local frameDuel = Instance.new("Frame", sgDuel)
+    frameDuel.Size = UDim2.new(0, 280, 0, 320)
+    frameDuel.Position = UDim2.new(0.5, -140, 0.5, -160)   -- centré maintenant qu'il est seul
+    frameDuel.BackgroundColor3 = COLORS.Background
+    frameDuel.Active = true
+    frameDuel.Draggable = true
+    Instance.new("UICorner", frameDuel).CornerRadius = UDim.new(0, 16)
+
+    local stroke = Instance.new("UIStroke", frameDuel)
+    stroke.Thickness = 2
+    stroke.Color = COLORS.ButtonRed
+
+    local top = Instance.new("Frame", frameDuel)
+    top.Size = UDim2.new(1,0,0,45)
+    top.BackgroundColor3 = COLORS.TopBarRed
+    top.ZIndex = 5
+    Instance.new("UICorner", top).CornerRadius = UDim.new(0,16)
+
+    local title = Instance.new("TextLabel", top)
+    title.Size = UDim2.new(1, -80, 1, 0)
+    title.Position = UDim2.new(0, 15, 0, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "NovaX Auto Duel"
+    title.TextColor3 = COLORS.TextWhite
+    title.Font = Enum.Font.Bangers
+    title.TextSize = 26
+    title.TextXAlignment = Enum.TextXAlignment.Left
+
+    local discordLbl = Instance.new("TextLabel", frameDuel)
+    discordLbl.Size = UDim2.new(1, -20, 0, 20)
+    discordLbl.Position = UDim2.new(0, 10, 1, -28)
+    discordLbl.BackgroundTransparency = 1
+    discordLbl.Text = DISCORD_TEXT
+    discordLbl.TextColor3 = Color3.fromRGB(200, 160, 160)
+    discordLbl.Font = Enum.Font.SourceSans
+    discordLbl.TextSize = 13
+    discordLbl.ZIndex = 10
+
+    local content = Instance.new("Frame", frameDuel)
+    content.Size = UDim2.new(1, -20, 1, -80)
+    content.Position = UDim2.new(0, 10, 0, 55)
+    content.BackgroundTransparency = 1
+
+    local listLayout = Instance.new("UIListLayout", content)
+    listLayout.Padding = UDim.new(0, 12)
+    listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local btnLeft = Instance.new("TextButton")
+    btnLeft.Size = UDim2.new(0.92, 0, 0, 45)
+    btnLeft.BackgroundColor3 = COLORS.ButtonRed
+    btnLeft.Text = "AUTO LEFT ● OFF"
+    btnLeft.TextColor3 = COLORS.TextWhite
+    btnLeft.Font = Enum.Font.Bangers
+    btnLeft.TextSize = 20
+    Instance.new("UICorner", btnLeft).CornerRadius = UDim.new(0,10)
+    btnLeft.Parent = content
+
+    local btnRight = Instance.new("TextButton")
+    btnRight.Size = UDim2.new(0.92, 0, 0, 45)
+    btnRight.BackgroundColor3 = COLORS.ButtonRed
+    btnRight.Text = "AUTO RIGHT ● OFF"
+    btnRight.TextColor3 = COLORS.TextWhite
+    btnRight.Font = Enum.Font.Bangers
+    btnRight.TextSize = 20
+    Instance.new("UICorner", btnRight).CornerRadius = UDim.new(0,10)
+    btnRight.Parent = content
+
+    local function createSlider(labelText, default, maxVal, callback)
+        local frame = Instance.new("Frame")
+        frame.Size = UDim2.new(0.92, 0, 0, 60)
+        frame.BackgroundTransparency = 1
+        frame.Parent = content
+
+        local lbl = Instance.new("TextLabel", frame)
+        lbl.Size = UDim2.new(1,0,0,20)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText .. default
+        lbl.TextColor3 = COLORS.SliderRed
+        lbl.Font = Enum.Font.Bangers
+        lbl.TextSize = 16
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+
+        local bar = Instance.new("Frame", frame)
+        bar.Size = UDim2.new(1,0,0,10)
+        bar.Position = UDim2.new(0,0,0,30)
+        bar.BackgroundColor3 = Color3.fromRGB(50,20,20)
+        Instance.new("UICorner", bar).CornerRadius = UDim.new(1,0)
+
+        local fill = Instance.new("Frame", bar)
+        fill.Size = UDim2.new(default / maxVal, 0, 1, 0)
+        fill.BackgroundColor3 = COLORS.SliderRed
+        Instance.new("UICorner", fill).CornerRadius = UDim.new(1,0)
+
+        local dragging = false
+
+        bar.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                frameDuel.Draggable = false
+            end
+        end)
+
+        bar.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+                task.delay(0.1, function() frameDuel.Draggable = true end)
+            end
+        end)
+
+        local conn = UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                local mousePos = input.Position.X
+                local barAbs = bar.AbsolutePosition.X
+                local barSize = bar.AbsoluteSize.X
+                local pct = math.clamp((mousePos - barAbs) / barSize, 0, 1)
+                local val = math.round(pct * maxVal)
+                val = math.max(1, val)
+                fill.Size = UDim2.new(pct, 0, 1, 0)
+                lbl.Text = labelText .. val
+                callback(val)
+            end
+        end)
+
+        frame.AncestryChanged:Connect(function(_, parent)
+            if parent == nil then conn:Disconnect() end
+        end)
+    end
+
+    createSlider("Forward Speed: ", ConfigDuel.ForwardSpeed, 100, function(v) ConfigDuel.ForwardSpeed = v end)
+    createSlider("Return Speed: ", ConfigDuel.ReturnSpeed, 100, function(v) ConfigDuel.ReturnSpeed = v end)
+
+    local btnSave = Instance.new("TextButton")
+    btnSave.Size = UDim2.new(0.92, 0, 0, 45)
+    btnSave.BackgroundColor3 = COLORS.Accent
+    btnSave.Text = "SAVE SETTINGS"
+    btnSave.TextColor3 = COLORS.TextWhite
+    btnSave.Font = Enum.Font.Bangers
+    btnSave.TextSize = 19
+    Instance.new("UICorner", btnSave).CornerRadius = UDim.new(0,10)
+    btnSave.Parent = content
+
+    local function updateBtn(btn, on)
+        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = on and COLORS.ButtonActiveRed or COLORS.ButtonRed}):Play()
+    end
+
+    btnLeft.MouseButton1Click:Connect(function()
+        AutoLeftEnabled = not AutoLeftEnabled
+        if AutoLeftEnabled then AutoRightEnabled = false stopAuto("right") startAuto("left") btnRight.Text = "AUTO RIGHT ● OFF" updateBtn(btnRight, false) end
+        btnLeft.Text = "AUTO LEFT ● " .. (AutoLeftEnabled and "ON" or "OFF")
+        updateBtn(btnLeft, AutoLeftEnabled)
+    end)
+
+    btnRight.MouseButton1Click:Connect(function()
+        AutoRightEnabled = not AutoRightEnabled
+        if AutoRightEnabled then AutoLeftEnabled = false stopAuto("left") startAuto("right") btnLeft.Text = "AUTO LEFT ● OFF" updateBtn(btnLeft, false) end
+        btnRight.Text = "AUTO RIGHT ● " .. (AutoRightEnabled and "ON" or "OFF")
+        updateBtn(btnRight, AutoRightEnabled)
+    end)
+
+    btnSave.MouseButton1Click:Connect(function()
+        saveDuel()
+        local txt = btnSave.Text
+        btnSave.Text = "SAVED ✓"
+        TweenService:Create(btnSave, TweenInfo.new(0.25), {BackgroundColor3 = Color3.fromRGB(60, 180, 60)}):Play()
+        task.delay(1.2, function()
+            btnSave.Text = txt
+            TweenService:Create(btnSave, TweenInfo.new(0.25), {BackgroundColor3 = COLORS.Accent}):Play()
+        end)
+    end)
+
+    Player.CharacterAdded:Connect(function()
+        AutoLeftEnabled = false
+        AutoRightEnabled = false
+        stopAuto("left")
+        stopAuto("right")
+        btnLeft.Text = "AUTO LEFT ● OFF"
+        btnRight.Text = "AUTO RIGHT ● OFF"
+        updateBtn(btnLeft, false)
+        updateBtn(btnRight, false)
+    end)
+
+    updateBtn(btnLeft, false)
+    updateBtn(btnRight, false)
+end
+
+print("[NovaX] Script chargé - uniquement Auto Duel - discord.gg/X394pjm58G")
